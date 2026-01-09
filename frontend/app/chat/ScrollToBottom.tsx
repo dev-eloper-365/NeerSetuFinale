@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown02Icon } from "@/components/icons";
-import { Button } from "@heroui/button";
+import { Button } from "@heroui/react";
 import { AnimatePresence, motion } from "framer-motion";
 
 interface ScrollToBottomProps {

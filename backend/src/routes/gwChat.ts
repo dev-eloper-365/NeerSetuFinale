@@ -159,11 +159,35 @@ router.post("/stream", async (req: Request, res: Response) => {
       language
     );
   } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    const errorStack = error instanceof Error ? error.stack : undefined;
+    
     logger.error(
-      { err: error, query: req.body.query },
+      { 
+        err: error,
+        errorMessage,
+        errorStack,
+        query: req.body.query,
+      },
       "Stream request failed"
     );
-    res.status(500).json({ error: "Failed to start streaming" });
+    
+    // If headers haven't been sent yet, send JSON error
+    if (!res.headersSent) {
+      res.status(500).json({ 
+        error: "Failed to start streaming",
+        message: process.env.NODE_ENV !== "production" ? errorMessage : "Internal server error",
+      });
+    } else {
+      // Headers already sent (SSE started), send error via SSE
+      res.write(
+        `data: ${JSON.stringify({
+          type: "error",
+          error: errorMessage,
+        })}\n\n`
+      );
+      res.end();
+    }
   }
 });
 

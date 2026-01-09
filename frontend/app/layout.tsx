@@ -1,7 +1,7 @@
-"use i18n";
+// "use i18n"; // Temporarily disabled
 
 import "@fontsource-variable/inter";
-import { LingoProvider, loadDictionary } from "lingo.dev/react/rsc";
+// import { LingoProvider, loadDictionary } from "lingo.dev/react/rsc";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -28,21 +28,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <LingoProvider loadDictionary={(locale) => loadDictionary(locale)}>
-      <html lang="en" suppressHydrationWarning>
-        <head>
-          <meta
-            name="viewport"
-            content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
-          />
-        </head>
-        <body
-          className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-          suppressHydrationWarning
-        >
-          <HeroUiClientProvider>{children}</HeroUiClientProvider>
-        </body>
-      </html>
-    </LingoProvider>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <meta
+          name="viewport"
+          content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
+        />
+      </head>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        suppressHydrationWarning
+      >
+        <HeroUiClientProvider>{children}</HeroUiClientProvider>
+      </body>
+    </html>
   );
 }

@@ -14,7 +14,7 @@ import ScrollToBottom from "./ScrollToBottom";
 import WelcomeView from "./WelcomeView";
 import { exportToPDF } from "@/lib/pdfExport";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3004";
 
 interface LocationInfo {
   state: string;
@@ -69,7 +69,31 @@ export default function ChatPage() {
         },
         (error) => {
           console.error("Geolocation error:", error);
+          // Provide user-friendly error messages
+          let errorMessage = "Unable to get your location. ";
+          switch (error.code) {
+            case error.PERMISSION_DENIED:
+              errorMessage += "Location permission denied.";
+              break;
+            case error.POSITION_UNAVAILABLE:
+              errorMessage += "Location information unavailable.";
+              break;
+            case error.TIMEOUT:
+              errorMessage += "Location request timed out.";
+              break;
+          }
+          console.warn(errorMessage, "Using default location.");
+          // Keep default location (Maharashtra, Delhi) as fallback
+        },
+        {
+          enableHighAccuracy: false, // Use network-based location for faster response
+          timeout: 10000, // 10 second timeout
+          maximumAge: 300000, // Accept cached position up to 5 minutes old
         }
+      );
+    } else {
+      console.warn(
+        "Geolocation is not supported by this browser. Using default location."
       );
     }
   }, []);

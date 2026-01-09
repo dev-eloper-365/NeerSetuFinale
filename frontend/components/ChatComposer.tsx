@@ -1,7 +1,7 @@
 "use client";
 "use i18n";
 
-import { Button } from "@heroui/button";
+import { Button } from "@heroui/react";
 import { Textarea } from "@heroui/react";
 import { useState } from "react";
 import { SentIcon, StopIcon } from "./icons";

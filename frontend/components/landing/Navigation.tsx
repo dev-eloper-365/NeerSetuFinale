@@ -2,7 +2,7 @@
 "use i18n";
 
 import { DropletIcon, MessageIcon } from "@/components/icons";
-import { Button } from "@heroui/button";
+import { Button } from "@heroui/react";
 import LanguageSelector from "@/components/LanguageSelector";
 import Link from "next/link";
 

@@ -1,14 +1,26 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+// import { GoogleGenerativeAI } from "@google/generative-ai"; // Commented out - using Groq instead
+import Groq from "groq-sdk";
 import dotenv from "dotenv";
 import logger from "../utils/logger";
 
 dotenv.config();
 
 // LLM Provider Configuration
-const LLM_PROVIDER = process.env.LLM_PROVIDER || "gemini";
+const LLM_PROVIDER = process.env.LLM_PROVIDER || "groq";
 const LOCAL_LLM_URL = process.env.LOCAL_LLM_URL || "http://localhost:11434";
 
-const gemini = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY || "");
+// Groq configuration
+const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+const groq = new Groq({ apiKey: GROQ_API_KEY });
+
+// Commented out Gemini configuration
+// const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || "";
+// const gemini = new GoogleGenerativeAI(GOOGLE_API_KEY);
+
+// Validate API key on startup
+if (LLM_PROVIDER !== "local" && !GROQ_API_KEY) {
+  logger.warn("GROQ_API_KEY is not set. Groq API calls will fail. Set LLM_PROVIDER=local to use local LLM instead.");
+}
 
 logger.info(`LLM Provider: ${LLM_PROVIDER}${LLM_PROVIDER === "local" ? ` (${LOCAL_LLM_URL})` : ""}`);
 
@@ -90,7 +102,7 @@ export interface StreamCallbacks {
 }
 
 /**
- * Generate a response using Gemini or Local LLM
+ * Generate a response using Groq or Local LLM
  */
 export async function generateResponse(query: string, context: string): Promise<string> {
   const contextMessage = `Context (use ONLY this data):
@@ -104,6 +116,43 @@ Question: ${query}`;
     return generateLocalResponse(fullPrompt);
   }
 
+  // Default: Groq
+  try {
+    const completion = await groq.chat.completions.create({
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: contextMessage },
+      ],
+      model: "llama-3.3-70b-versatile",
+      temperature: 0.3,
+      max_tokens: 2048,
+    });
+
+    return completion.choices[0]?.message?.content || "I couldn't generate a response.";
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    
+    // Handle API errors from Groq
+    if (errorMessage.includes("401") || errorMessage.includes("403") || errorMessage.includes("Forbidden") || errorMessage.includes("Unauthorized")) {
+      logger.error(
+        { 
+          err: error,
+          apiKeySet: !!GROQ_API_KEY,
+          provider: LLM_PROVIDER 
+        }, 
+        "Groq API authentication failed. Check your GROQ_API_KEY or use LLM_PROVIDER=local"
+      );
+      throw new Error(
+        "API authentication failed. Please check your Groq API key configuration. " +
+        "If you don't have an API key, set LLM_PROVIDER=local in your environment variables to use a local LLM."
+      );
+    }
+    
+    throw error;
+  }
+
+  // Commented out Gemini code
+  /*
   // Default: Gemini
   const model = gemini.getGenerativeModel({ model: "gemini-2.5-flash" });
 
@@ -122,12 +171,35 @@ Question: ${query}`;
     generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
   });
 
-  const result = await chat.sendMessage(contextMessage);
-  return result.response.text() || "I couldn't generate a response.";
+  try {
+    const result = await chat.sendMessage(contextMessage);
+    return result.response.text() || "I couldn't generate a response.";
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    
+    // Handle 403 Forbidden errors from Gemini API
+    if (errorMessage.includes("403") || errorMessage.includes("Forbidden") || errorMessage.includes("multipart")) {
+      logger.error(
+        { 
+          err: error,
+          apiKeySet: !!GOOGLE_API_KEY,
+          provider: LLM_PROVIDER 
+        }, 
+        "Gemini API authentication failed (403 Forbidden). Check your GOOGLE_API_KEY or use LLM_PROVIDER=local"
+      );
+      throw new Error(
+        "API authentication failed. Please check your Google API key configuration. " +
+        "If you don't have an API key, set LLM_PROVIDER=local in your environment variables to use a local LLM."
+      );
+    }
+    
+    throw error;
+  }
+  */
 }
 
 /**
- * Generate a streaming response using Gemini or Local LLM
+ * Generate a streaming response using Groq or Local LLM
  */
 export async function generateStreamingResponse(query: string, context: string, callbacks: StreamCallbacks): Promise<void> {
   const contextMessage = `Context (use ONLY this data):
@@ -145,29 +217,21 @@ Question: ${query}`;
       return;
     }
 
-    // Default: Gemini streaming
-    const model = gemini.getGenerativeModel({ model: "gemini-2.5-flash" });
-
-    const chat = model.startChat({
-      history: [
-        { role: "user", parts: [{ text: SYSTEM_PROMPT }] },
-        {
-          role: "model",
-          parts: [
-            {
-              text: "Understood. I am INGRES AI Assistant, ready to help with India's groundwater data.",
-            },
-          ],
-        },
+    // Default: Groq streaming
+    const stream = await groq.chat.completions.create({
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: contextMessage },
       ],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+      model: "llama-3.3-70b-versatile",
+      temperature: 0.3,
+      max_tokens: 2048,
+      stream: true,
     });
 
-    const result = await chat.sendMessageStream(contextMessage);
     let fullResponse = "";
-
-    for await (const chunk of result.stream) {
-      const token = chunk.text();
+    for await (const chunk of stream) {
+      const token = chunk.choices[0]?.delta?.content || "";
       if (token) {
         fullResponse += token;
         callbacks.onToken(token);
@@ -176,9 +240,64 @@ Question: ${query}`;
 
     callbacks.onComplete(fullResponse);
   } catch (error) {
-    logger.error({ err: error }, "Streaming response failed");
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    
+    // Handle API errors from Groq
+    if (errorMessage.includes("401") || errorMessage.includes("403") || errorMessage.includes("Forbidden") || errorMessage.includes("Unauthorized")) {
+      logger.error(
+        { 
+          err: error,
+          apiKeySet: !!GROQ_API_KEY,
+          provider: LLM_PROVIDER 
+        }, 
+        "Groq API authentication failed. Check your GROQ_API_KEY or use LLM_PROVIDER=local"
+      );
+      
+      const friendlyError = new Error(
+        "API authentication failed. Please check your Groq API key configuration. " +
+        "If you don't have an API key, set LLM_PROVIDER=local in your environment variables to use a local LLM."
+      );
+      callbacks.onError(friendlyError);
+      return;
+    }
+    
+    logger.error({ err: error, errorMessage }, "Streaming response failed");
     callbacks.onError(error instanceof Error ? error : new Error(String(error)));
   }
+
+  // Commented out Gemini streaming code
+  /*
+  // Default: Gemini streaming
+  const model = gemini.getGenerativeModel({ model: "gemini-2.5-flash" });
+
+  const chat = model.startChat({
+    history: [
+      { role: "user", parts: [{ text: SYSTEM_PROMPT }] },
+      {
+        role: "model",
+        parts: [
+          {
+            text: "Understood. I am INGRES AI Assistant, ready to help with India's groundwater data.",
+          },
+        ],
+      },
+    ],
+    generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+  });
+
+  const result = await chat.sendMessageStream(contextMessage);
+  let fullResponse = "";
+
+  for await (const chunk of result.stream) {
+    const token = chunk.text();
+    if (token) {
+      fullResponse += token;
+      callbacks.onToken(token);
+    }
+  }
+
+  callbacks.onComplete(fullResponse);
+  */
 }
 
 /**
@@ -224,15 +343,51 @@ Generate 4-5 relevant follow-up questions the user might want to ask. Each quest
       .slice(0, 3);
   }
 
-  // Default: Gemini
-  const model = gemini.getGenerativeModel({ model: "gemini-2.0-flash" });
-  const result = await model.generateContent(prompt);
-  const response = result.response.text() || "";
-  return response
-    .split("\n")
-    .map((q) => q.replace(/^\d+\.\s*/, "").trim())
-    .filter((q) => q.length > 0)
-    .slice(0, 3);
+  // Default: Groq
+  try {
+    const completion = await groq.chat.completions.create({
+      messages: [{ role: "user", content: prompt }],
+      model: "llama-3.3-70b-versatile",
+      temperature: 0.7,
+      max_tokens: 500,
+    });
+
+    const response = completion.choices[0]?.message?.content || "";
+    return response
+      .split("\n")
+      .map((q) => q.replace(/^\d+\.\s*/, "").trim())
+      .filter((q) => q.length > 0)
+      .slice(0, 3);
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    if (errorMessage.includes("401") || errorMessage.includes("403") || errorMessage.includes("Forbidden") || errorMessage.includes("Unauthorized")) {
+      logger.error({ err: error }, "Groq API authentication failed for suggestions");
+      return []; // Return empty suggestions on auth failure
+    }
+    throw error;
+  }
+
+  // Commented out Gemini code - preserved for reference
+  // /*
+  // // Default: Gemini
+  // try {
+  //   const model = gemini.getGenerativeModel({ model: "gemini-2.0-flash" });
+  //   const result = await model.generateContent(prompt);
+  //   const response = result.response.text() || "";
+  //   return response
+  //     .split("\n")
+  //     .map((q) => q.replace(/^\d+\.\s*/, "").trim())
+  //     .filter((q) => q.length > 0)
+  //     .slice(0, 3);
+  // } catch (error) {
+  //   const errorMessage = error instanceof Error ? error.message : String(error);
+  //   if (errorMessage.includes("403") || errorMessage.includes("Forbidden")) {
+  //     logger.error({ err: error }, "Gemini API authentication failed for suggestions");
+  //     return []; // Return empty suggestions on auth failure
+  //   }
+  //   throw error;
+  // }
+  // */
 }
 
 /**
@@ -263,10 +418,40 @@ Text: ${text}`;
       return await generateLocalResponse(prompt);
     }
 
+    // Default: Groq
+    try {
+      const completion = await groq.chat.completions.create({
+        messages: [{ role: "user", content: prompt }],
+        model: "llama-3.3-70b-versatile",
+        temperature: 0.3,
+        max_tokens: 1000,
+      });
+      return completion.choices[0]?.message?.content?.trim() || text;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (errorMessage.includes("401") || errorMessage.includes("403") || errorMessage.includes("Forbidden") || errorMessage.includes("Unauthorized")) {
+        logger.error({ err: error, text, language }, "Groq API authentication failed for translation");
+        return text; // Fallback to original text on auth failure
+      }
+      throw error;
+    }
+
+    // Commented out Gemini code
+    /*
     // Default: Gemini
-    const model = gemini.getGenerativeModel({ model: "gemini-2.5-flash" });
-    const result = await model.generateContent(prompt);
-    return result.response.text()?.trim() || text;
+    try {
+      const model = gemini.getGenerativeModel({ model: "gemini-2.5-flash" });
+      const result = await model.generateContent(prompt);
+      return result.response.text()?.trim() || text;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (errorMessage.includes("403") || errorMessage.includes("Forbidden")) {
+        logger.error({ err: error, text, language }, "Gemini API authentication failed for translation");
+        return text; // Fallback to original text on auth failure
+      }
+      throw error;
+    }
+    */
   } catch (error) {
     logger.error({ err: error, text, language }, "Translation failed");
     return text; // Fallback to original text

@@ -2,7 +2,7 @@
 "use i18n";
 
 import type { Visualization } from "@/types/visualizations";
-import { Button } from "@heroui/button";
+import { Button } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
 import { motion } from "framer-motion";
 import { Idea01Icon } from "./icons";

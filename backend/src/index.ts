@@ -12,15 +12,10 @@ import { requestLogger, errorHandler } from "./middleware/logging.js";
 
 dotenv.config();
 const app = express();
-const PORT = process.env.PORT;
+const PORT = process.env.PORT || 3004;
 
 // Middleware
-app.use(cors({
-  origin: "*",
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
-  credentials: false
-}));
+app.use(cors());
 app.use(express.json({ limit: "10mb" }));
 app.use(requestLogger);
 
@@ -39,19 +34,14 @@ app.use(errorHandler);
 // Initialize services and start server
 async function start() {
   try {
-    // Test database connection first by trying to query locations table
-    logger.info("Testing database connection...");
-    
-    // Initialize location search for groundwater queries (this will test the connection)
+    // Initialize location search for groundwater queries
     await initLocationSearch();
-    logger.info("Location search initialized successfully");
 
     app.listen(PORT, () => {
       logger.info(`Server running on http://localhost:${PORT}`);
     });
   } catch (error) {
     logger.error(error, "Failed to start server");
-    logger.error("Make sure PostgreSQL is running: docker-compose up -d postgres");
     process.exit(1);
   }
 }

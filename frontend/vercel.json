@@ -1,0 +1,8 @@
+{
+  "buildCommand": "pnpm build",
+  "outputDirectory": ".next",
+  "env": {
+    "MISTRAL_API_KEY": "",
+    "NEXT_PUBLIC_API_URL": ""
+  }
+}

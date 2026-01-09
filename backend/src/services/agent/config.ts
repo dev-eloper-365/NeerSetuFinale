@@ -1,4 +1,5 @@
-import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+// import { ChatGoogleGenerativeAI } from "@langchain/google-genai"; // Commented out - using Groq instead
+import { ChatGroq } from "@langchain/groq";
 import { BaseChatModel, BaseChatModelParams } from "@langchain/core/language_models/chat_models";
 import { AIMessage, BaseMessage, ToolMessage } from "@langchain/core/messages";
 import { ChatResult, ChatGeneration } from "@langchain/core/outputs";
@@ -12,7 +13,7 @@ import logger from "../../utils/logger";
 dotenv.config();
 
 // LLM Provider Configuration
-const LLM_PROVIDER = process.env.LLM_PROVIDER || "gemini";
+const LLM_PROVIDER = process.env.LLM_PROVIDER || "groq";
 const LOCAL_LLM_URL = process.env.LOCAL_LLM_URL || "http://localhost:11434";
 
 logger.info(`Agent LLM Provider: ${LLM_PROVIDER}${LLM_PROVIDER === "local" ? ` (${LOCAL_LLM_URL})` : ""}`);
@@ -299,14 +300,40 @@ EXAMPLE - User asks "Which states have highest extraction?":
 export function createModel() {
   if (LLM_PROVIDER === "local") {
     logger.info("Using Local LLM for agent");
-    // Bind tools to local LLM just like we do for Gemini
+    // Bind tools to local LLM just like we do for Groq
     return new ChatLocalLLM({ baseUrl: LOCAL_LLM_URL }).bindTools(allTools);
   }
 
+  // Default: Groq
+  const GROQ_API_KEY = process.env.GROQ_API_KEY;
+  
+  if (!GROQ_API_KEY) {
+    const error = new Error(
+      "GROQ_API_KEY is not set. Please create a .env file in the backend directory with: GROQ_API_KEY=your_key_here"
+    );
+    logger.error({ err: error }, "Groq API key missing");
+    throw error;
+  }
+
+  logger.info("Using Groq for agent");
+  try {
+    return new ChatGroq({
+      apiKey: GROQ_API_KEY,
+      model: "llama-3.3-70b-versatile",
+      temperature: 0,
+    }).bindTools(allTools);
+  } catch (error) {
+    logger.error({ err: error }, "Failed to initialize ChatGroq");
+    throw new Error(`Failed to initialize Groq model: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  // Commented out Gemini code
+  /*
   // Default: Gemini
   logger.info("Using Gemini for agent");
   return new ChatGoogleGenerativeAI({
     model: "gemini-2.5-flash",
     temperature: 0,
   }).bindTools(allTools);
+  */
 }
